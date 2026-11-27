@@ -23,8 +23,9 @@ public_root = 'https://rong.agoralab.co/hotel/'
 source = Path(__file__).resolve().parents[2] / 'keycloak' / 'haip-realm.json'
 realm = json.loads(source.read_text())
 staff = {'username': 'hotel-admin', 'password': secrets.token_urlsafe(32)}
+# Match the example administrator seeded in HAIP's local permissions tables.
 realm['users'] = [{
-    'username': staff['username'], 'email': 'hotel-admin@example.invalid',
+    'username': staff['username'], 'email': 'admin@telivitygrand.com',
     'firstName': 'Hotel', 'lastName': 'Admin', 'emailVerified': True,
     'enabled': True, 'realmRoles': ['admin'],
     'credentials': [{'type': 'password', 'value': staff['password'], 'temporary': False}],
