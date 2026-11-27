@@ -1,0 +1,98 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: haip
+      POSTGRES_USER: haip
+      POSTGRES_PASSWORD: ${HOTEL_DB_PASSWORD:?}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ../../keycloak/init-keycloak-db.sh:/docker-entrypoint-initdb.d/init-keycloak-db.sh:ro
+    healthcheck:
+      test: [CMD, pg_isready, -U, haip, -d, haip]
+      interval: 4s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7.4.7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 4s
+      timeout: 3s
+      retries: 20
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+    restart: unless-stopped
+    command: [start, --import-realm]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: haip
+      KC_DB_PASSWORD: ${HOTEL_DB_PASSWORD:?}
+      KC_HOSTNAME: https://rong.agoralab.co/hotel/auth
+      KC_HTTP_RELATIVE_PATH: /hotel/auth
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_BOOTSTRAP_ADMIN_USERNAME: keycloak-operator
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${HOTEL_KEYCLOAK_OPERATOR_PASSWORD:?}
+    ports:
+      - "127.0.0.1:19086:8080"
+    volumes:
+      - ${HOTEL_STATE_DIR:?}/haip-realm.json:/opt/keycloak/data/import/haip-realm.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  init:
+    image: haip-hotel:${HOTEL_REVISION:?}
+    command: [sh, -c, "node packages/database/dist/run-migrations.js && node packages/database/dist/seed.js"]
+    environment:
+      DATABASE_URL: postgresql://haip:${HOTEL_DB_PASSWORD:?}@postgres:5432/haip
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    image: haip-hotel:${HOTEL_REVISION:?}
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+      args:
+        VITE_APP_BASE_PATH: /hotel/
+        VITE_AUTH_ENABLED: "true"
+        VITE_KEYCLOAK_URL: https://rong.agoralab.co/hotel/auth
+    restart: unless-stopped
+    environment:
+      # Isolated demonstration PMS. Auth is enforced while payments use the
+      # built-in mock provider. Public guest booking/payment paths stay closed.
+      NODE_ENV: development
+      AUTH_ENABLED: "true"
+      PORT: 3000
+      SERVE_DASHBOARD: "true"
+      DATABASE_URL: postgresql://haip:${HOTEL_DB_PASSWORD:?}@postgres:5432/haip
+      REDIS_URL: redis://redis:6379
+      KEYCLOAK_URL: https://rong.agoralab.co/hotel/auth
+      OIDC_JWKS_URI: http://keycloak:8080/hotel/auth/realms/haip/protocol/openid-connect/certs
+      KEYCLOAK_REALM: haip
+      KEYCLOAK_CLIENT_ID: haip-api
+      KEYCLOAK_ALLOWED_AZP: haip-dashboard
+      DASHBOARD_KEYCLOAK_URL: https://rong.agoralab.co/hotel/auth
+      STRIPE_MODE: mock
+      ID_ENCRYPTION_KEY: ${HOTEL_ID_ENCRYPTION_KEY:?}
+      CORS_ORIGINS: https://rong.agoralab.co
+    ports:
+      - "127.0.0.1:19085:3000"
+    depends_on:
+      redis:
+        condition: service_healthy
+      init:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_started
+
+volumes:
+  postgres-data:

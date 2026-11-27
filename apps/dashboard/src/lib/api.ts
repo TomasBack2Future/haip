@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { appPath } from './appPath';
 
 declare module 'axios' {
   export interface AxiosRequestConfig {
@@ -8,7 +9,7 @@ declare module 'axios' {
 }
 
 export const api = axios.create({
-  baseURL: '/api',
+  baseURL: appPath('/api'),
   headers: { 'Content-Type': 'application/json' },
 });
 

@@ -28,6 +28,7 @@ RUN pnpm --filter @telivityhaip/database run build
 RUN pnpm --filter @telivityhaip/booking-requests run build
 
 # Dashboard/booking SPAs — auth/Keycloak/feature flags are baked at build time (Vite env).
+ARG VITE_APP_BASE_PATH=/
 ARG VITE_AUTH_ENABLED=false
 ARG VITE_KEYCLOAK_URL=http://localhost:8080
 ARG VITE_KEYCLOAK_REALM=haip
@@ -35,7 +36,8 @@ ARG VITE_KEYCLOAK_CLIENT_ID=haip-dashboard
 # Must match the API's HAIP_BOOKING_REQUESTS at deploy time, or the module can
 # be enabled server-side while the UIs compile it out (see booking-engine-config.service.ts).
 ARG VITE_HAIP_BOOKING_REQUESTS=false
-ENV VITE_AUTH_ENABLED=$VITE_AUTH_ENABLED \
+ENV VITE_APP_BASE_PATH=$VITE_APP_BASE_PATH \
+    VITE_AUTH_ENABLED=$VITE_AUTH_ENABLED \
     VITE_KEYCLOAK_URL=$VITE_KEYCLOAK_URL \
     VITE_KEYCLOAK_REALM=$VITE_KEYCLOAK_REALM \
     VITE_KEYCLOAK_CLIENT_ID=$VITE_KEYCLOAK_CLIENT_ID \

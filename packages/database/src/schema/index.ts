@@ -10,6 +10,7 @@ export { organizations } from './organization.js';
 
 // Property
 export { properties } from './property.js';
+export { faqEntries } from './faq.js';
 
 // Staff notifications
 export {

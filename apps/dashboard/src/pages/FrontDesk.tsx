@@ -1,3 +1,4 @@
+import { appPath } from '../lib/appPath';
 import { Fragment, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -1036,7 +1037,7 @@ export default function FrontDesk() {
           label: t('frontDesk.viewFolio'),
           icon: <FileText size={14} />,
           onClick: () => {
-            window.location.href = `/folios?reservationId=${r.id}`;
+            window.location.href = appPath(`/folios?reservationId=${r.id}`);
           },
         },
       );

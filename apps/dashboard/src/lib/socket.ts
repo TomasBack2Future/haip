@@ -1,4 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
+import { appPath } from './appPath';
 import { AUTH_ENABLED, keycloak } from './keycloak';
 
 let socket: Socket | null = null;
@@ -13,6 +14,7 @@ function socketAuthPayload(): Record<string, string> {
 export function getSocket(): Socket {
   if (!socket) {
     socket = io('/', {
+      path: appPath('/socket.io'),
       transports: ['websocket', 'polling'],
       autoConnect: false,
       auth: socketAuthPayload(),

@@ -1,3 +1,4 @@
+import { appPath } from '../lib/appPath';
 import { useState } from 'react';
 import { Routes, Route, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -329,7 +330,7 @@ function AccountingHome() {
   }
 
   const exportUrl = (path: string) =>
-    `/api/v1/accounting-export/${path}?propertyId=${propertyId}&date=${today}`;
+    appPath(`/api/v1/accounting-export/${path}?propertyId=${propertyId}&date=${today}`);
 
   const agingRaw = agingData?.data ?? agingData;
   const aging: AgingReport | null = agingRaw?.buckets ? (agingRaw as AgingReport) : null;

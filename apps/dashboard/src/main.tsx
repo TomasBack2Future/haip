@@ -15,7 +15,7 @@ import './index.css';
 // (loadAuthConfig never rejects: on failure it keeps the build-time settings).
 void loadAuthConfig().then(() => ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <QueryClientProvider client={queryClient}>
         <ToastProvider>
           <AuthProvider>

@@ -17,6 +17,7 @@ import { RatePlanModule } from './modules/rate-plan/rate-plan.module';
 import { PaymentModule } from './modules/payment/payment.module';
 import { HousekeepingModule } from './modules/housekeeping/housekeeping.module';
 import { LostAndFoundModule } from './modules/lost-and-found/lost-and-found.module';
+import { FaqModule } from './modules/faq/faq.module';
 import { ServiceRequestsModule } from './modules/service-requests/service-requests.module';
 import { NightAuditModule } from './modules/night-audit/night-audit.module';
 import { ReportsModule } from './modules/reports/reports.module';
@@ -82,6 +83,7 @@ const imports: any[] = [
   HousekeepingModule,
   LostAndFoundModule,
   ServiceRequestsModule,
+  FaqModule,
   NightAuditModule,
   ReportsModule,
   WebhookModule,

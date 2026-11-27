@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { keycloak, AUTH_ENABLED, authInitOptions, tokenRoles } from '../lib/keycloak';
 import { api } from '../lib/api';
+import { appPath } from '../lib/appPath';
 import { reconnectSocket } from '../lib/socket';
 import { useToast } from '../components/ui/Toast';
 import { useTranslation } from 'react-i18next';
@@ -187,7 +188,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     if (AUTH_ENABLED) {
-      keycloak.logout({ redirectUri: window.location.origin });
+      keycloak.logout({ redirectUri: window.location.origin + appPath('/') });
     }
   }, []);
 

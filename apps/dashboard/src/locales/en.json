@@ -1225,6 +1225,7 @@
     "urlPlaceholder": "Paste an image URL"
   },
   "nav": {
+    "faq": "Hotel FAQ",
     "accounting": "Accounting",
     "backOffice": "Back Office",
     "cashier": "Cashier",
@@ -2369,5 +2370,18 @@
     "remove": "Remove calendar",
     "removed": "Calendar removed.",
     "removeWarning": "Remove this calendar? An import calendar’s blocked dates will be deleted and those dates may become bookable. An export calendar’s URL will stop working."
+  },
+  "faq": {
+    "retry": "Retry",
+    "title": "Hotel FAQ",
+    "add": "Add FAQ",
+    "edit": "Edit FAQ",
+    "category": "Category",
+    "question": "Question",
+    "answer": "Answer",
+    "keywords": "Search keywords",
+    "empty": "No FAQ entries for this hotel.",
+    "loadFailed": "Could not load the FAQ.",
+    "deleteTitle": "Delete this FAQ?"
   }
 }

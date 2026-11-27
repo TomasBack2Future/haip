@@ -1208,6 +1208,7 @@
     "urlPlaceholder": "Pegue una URL de imagen"
   },
   "nav": {
+    "faq": "Preguntas frecuentes del hotel",
     "accounting": "Contabilidad",
     "backOffice": "Back office",
     "cashier": "Cajero",
@@ -2246,5 +2247,18 @@
         "stay_amended": "Estancia aceptada modificada"
       }
     }
+  },
+  "faq": {
+    "retry": "Reintentar",
+    "title": "Preguntas frecuentes del hotel",
+    "add": "Añadir pregunta",
+    "edit": "Editar pregunta",
+    "category": "Categoría",
+    "question": "Pregunta",
+    "answer": "Respuesta",
+    "keywords": "Palabras clave de búsqueda",
+    "empty": "Este hotel aún no tiene preguntas frecuentes.",
+    "loadFailed": "No se pudieron cargar las preguntas frecuentes.",
+    "deleteTitle": "¿Eliminar esta pregunta?"
   }
 }

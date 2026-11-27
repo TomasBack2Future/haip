@@ -1,4 +1,5 @@
 import Keycloak from 'keycloak-js';
+import { appPath } from './appPath';
 
 /**
  * OIDC client for the dashboard (keycloak-js, PKCE public client).
@@ -41,7 +42,7 @@ interface RuntimeAuthConfig {
 export async function loadAuthConfig(): Promise<void> {
   let cfg: RuntimeAuthConfig;
   try {
-    const res = await fetch('/api/v1/auth/config', { signal: AbortSignal.timeout(5000) });
+    const res = await fetch(appPath('/api/v1/auth/config'), { signal: AbortSignal.timeout(5000) });
     if (!res.ok) return;
     cfg = (await res.json()) as RuntimeAuthConfig;
   } catch {
@@ -53,7 +54,7 @@ export async function loadAuthConfig(): Promise<void> {
     keycloak = new Keycloak({ clientId, oidcProvider: cfg.oidcIssuer });
     // Generic providers match redirect URIs exactly (no wildcards), so the
     // login always returns to the app root instead of the current deep link.
-    authInitOptions = { scope: cfg.scope, redirectUri: `${window.location.origin}/` };
+    authInitOptions = { scope: cfg.scope, redirectUri: `${window.location.origin}${appPath('/')}` };
     if (cfg.propertyRolePrefix) propertyRolePrefix = cfg.propertyRolePrefix;
   } else if (cfg.keycloakUrl) {
     keycloak = new Keycloak({ url: cfg.keycloakUrl, realm: cfg.realm ?? 'haip', clientId });

@@ -29,6 +29,7 @@ const Commercial = lazy(() => import('./pages/Commercial'));
 const Cashier = lazy(() => import('./pages/Cashier'));
 const HouseAccounts = lazy(() => import('./pages/HouseAccounts'));
 const Accounting = lazy(() => import('./pages/Accounting'));
+const Faq = lazy(() => import('./pages/Faq'));
 const TaxSettings = lazy(() => import('./pages/TaxSettings'));
 const BookingRequests = lazy(() => import('./pages/BookingRequests'));
 
@@ -50,6 +51,7 @@ export default function App() {
               <Route path="/guests/*" element={<Guests />} />
               <Route path="/rooms/*" element={<Rooms />} />
               <Route path="/housekeeping/*" element={<Housekeeping />} />
+              <Route path="/faq" element={<Faq />} />
               <Route path="/folios/*" element={<Folios />} />
               <Route path="/groups/*" element={<Groups />} />
               <Route path="/commercial/*" element={<Commercial />} />
