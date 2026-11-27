@@ -96,3 +96,9 @@ services:
 
 volumes:
   postgres-data:
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${HOTEL_DOCKER_SUBNET:-10.128.115.0/28}
