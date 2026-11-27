@@ -1,0 +1,28 @@
+{
+  "output_definition": [
+    {
+      "name": "check_in",
+      "type": "string",
+      "description": "明确用于房态查询 `checkIn` 的入住日期（归一化为 YYYY-MM-DD 格式）。仅当本轮顾客明确提供或更正入住日期时更新；顾客假设、助手提议或提及他人历史数据不提取。未提及时不提取；用户明确撤回时设为 null。注意异步环境中旧的抽取值不能覆盖本轮明确更正的新值。",
+      "required": false
+    },
+    {
+      "name": "check_out",
+      "type": "string",
+      "description": "明确用于房态查询 `checkOut` 的离店日期（归一化为 YYYY-MM-DD 格式）。离店日期必须晚于入住日期，不得仅凭入住晚数随意推算。仅当本轮顾客明确提供或更正时更新；顾客假设或助手提议不提取。未提及时不提取；用户明确撤回时设为 null。旧值不能覆盖本轮明确更正。",
+      "required": false
+    },
+    {
+      "name": "adults",
+      "type": "integer",
+      "description": "明确用于房间入住的成人人数（正整数 >=1）。需与儿童人数严格区分，仅识别顾客明确说明的成人数量；助手提议或假设不提取。未提及时不提取；用户明确撤回时设为 null。旧值不能覆盖本轮明确更正。",
+      "required": false
+    },
+    {
+      "name": "children",
+      "type": "integer",
+      "description": "明确用于房间入住的儿童人数（非负整数 >=0）。需与成人人数严格区分，当顾客明确表示“仅成人/无儿童”时设为 0；助手提议或假设不提取。未提及时不提取；用户明确撤回时设为 null。旧值不能覆盖本轮明确更正。",
+      "required": false
+    }
+  ]
+}

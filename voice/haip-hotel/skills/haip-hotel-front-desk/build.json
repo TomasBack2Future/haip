@@ -1,0 +1,32 @@
+{
+  "id": "haip-hotel-front-desk",
+  "tools": ["hotel_faq_search", "hotel_availability_search"],
+  "http_tools": {
+    "hotel_faq_search": {
+      "url": "https://rong.agoralab.co/hotel/api/v1/connect/faq/search",
+      "credential_ref": "haip-hotel-connect",
+      "effect": "read",
+      "timeout_ms": 3500
+    },
+    "hotel_availability_search": {
+      "url": "https://rong.agoralab.co/hotel/api/v1/connect/search",
+      "credential_ref": "haip-hotel-connect",
+      "effect": "read",
+      "timeout_ms": 5000,
+      "response_fields": [
+        "results[].roomTypes[].roomTypeName",
+        "results[].roomTypes[].available",
+        "results[].roomTypes[].maxOccupancy",
+        "results[].roomTypes[].rates[].totalAmount",
+        "results[].roomTypes[].rates[].currencyCode"
+      ],
+      "display_fields": [
+        "results[].roomTypes[].roomTypeName",
+        "results[].roomTypes[].available",
+        "results[].roomTypes[].maxOccupancy",
+        "results[].roomTypes[].rates[].totalAmount",
+        "results[].roomTypes[].rates[].currencyCode"
+      ]
+    }
+  }
+}
