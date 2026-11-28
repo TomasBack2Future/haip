@@ -21,9 +21,9 @@ interface SyncState {
 
 type FaqContent = Pick<typeof faqEntries.$inferSelect, 'id' | 'category' | 'question' | 'answer' | 'keywords' | 'version'>;
 
-export function faqChunks(entries: FaqContent[]): FaqChunk[] {
+export function faqChunks(entries: FaqContent[], chunkId: (id: string) => string): FaqChunk[] {
   return entries.map((entry) => ({
-    external_chunk_id: `haip-faq-${entry.id}`,
+    external_chunk_id: chunkId(entry.id),
     content: [
       `Category: ${entry.category}`,
       `Question: ${entry.question}`,
@@ -74,6 +74,16 @@ export class FaqRagService implements OnApplicationBootstrap, OnModuleDestroy {
     }
   }
 
+  private async draftJobs(client: FaqRagClient, snapshotId: string, ids: string[]) {
+    const max = client.peerDocumentId ? 2 : 1;
+    if (!ids.length || ids.length > max) throw new Error('FAQ RAG draft contains changes outside the owned build');
+    const jobs = await Promise.all(ids.map((id) => client.job(id)));
+    if (jobs.some((job) => job.snapshot_id !== snapshotId || !client.ownsJob(job)) || new Set(jobs.map((job) => job.document_id)).size !== jobs.length) {
+      throw new Error('FAQ RAG draft contains changes outside the owned build');
+    }
+    return jobs;
+  }
+
   private async reconcile(client: FaqRagClient) {
     const { propertyId, kbId } = client;
     const scope = and(eq(faqRagSync.propertyId, propertyId), eq(faqRagSync.kbId, kbId));
@@ -90,7 +100,7 @@ export class FaqRagService implements OnApplicationBootstrap, OnModuleDestroy {
       if (!pending) {
         const rows = await tx.select().from(faqEntries).where(eq(faqEntries.propertyId, propertyId))
           .orderBy(asc(faqEntries.id));
-        const chunks = faqChunks(rows);
+        const chunks = faqChunks(rows, (id) => client.chunkId(id));
         const digest = createHash('sha256').update(JSON.stringify(chunks)).digest('hex');
         if (state.digest === digest) return;
         const kb = await client.knowledgeBase();
@@ -114,9 +124,10 @@ export class FaqRagService implements OnApplicationBootstrap, OnModuleDestroy {
         if (kb.open_draft_id) {
           // Recover a lost HTTP response by looking up the recorded idempotency key.
           const draft = await client.snapshot(kb.open_draft_id);
-          const [onlyJob, secondJob] = draft.source_job_ids;
-          const owned = onlyJob && !secondJob ? await client.job(onlyJob) : undefined;
-          if (owned?.idempotency_key !== pending.key || owned.document_id !== client.documentId) {
+          const drafts = await this.draftJobs(client, kb.open_draft_id, draft.source_job_ids);
+          const owned = drafts.find((job) => job.idempotency_key === pending.key && job.document_id === client.documentId);
+          if (!owned) {
+            if (drafts.some((job) => job.document_id === client.peerDocumentId)) return;
             throw new Error('FAQ RAG KB has an open draft outside this sync');
           }
           pending.job = { job_id: owned.id, snapshot_id: owned.snapshot_id };
@@ -147,17 +158,26 @@ export class FaqRagService implements OnApplicationBootstrap, OnModuleDestroy {
       if (job.status !== 'ready') return;
 
       const snapshot = await client.snapshot(snapshotId);
-      if (snapshot.status !== 'ready' || snapshot.parent_snapshot_id !== pending.parent ||
-        snapshot.source_job_ids.length !== 1 || snapshot.source_job_ids[0] !== jobId) {
-        throw new Error('FAQ RAG draft contains changes outside the owned build');
+      if (snapshot.parent_snapshot_id !== pending.parent || !snapshot.source_job_ids.includes(jobId)) {
+        throw new Error('FAQ RAG draft does not contain the owned build');
       }
-      // Recheck foreign document revisions in case a concurrent mutation has not yet queued a job.
+      const jobs = await this.draftJobs(client, snapshotId, snapshot.source_job_ids);
+      if (jobs.some((other) => ['failed', 'cancelled', 'partially_ready'].includes(other.status))) {
+        throw new Error('FAQ RAG peer build did not complete');
+      }
+      if (snapshot.status !== 'ready' || jobs.some((other) => other.status !== 'ready')) return;
+
+      // RAG serializes builds within a draft. If two configured writers reached
+      // the empty draft at the same time, publish only their proven revisions.
       const parent = pending.parent ? await client.snapshot(pending.parent) : undefined;
-      const previous = parent?.document_revisions ?? {};
-      const unchanged = Object.entries(snapshot.document_revisions).filter(([id]) => id !== client.documentId);
-      if (unchanged.some(([id, revision]) => previous[id] !== revision) ||
-        Object.keys(previous).some((id) => id !== client.documentId && !(id in snapshot.document_revisions)) ||
-        Boolean(snapshot.document_revisions[client.documentId]) !== Boolean(pending.chunks.length)) {
+      const expected = { ...parent?.document_revisions };
+      for (const other of jobs) {
+        if (other.kind === 'delete') delete expected[other.document_id];
+        else if (other.kind === 'build' && other.payload.revision_id) expected[other.document_id] = other.payload.revision_id;
+        else throw new Error('FAQ RAG draft has an unexpected job type');
+      }
+      if (Object.keys(expected).length !== Object.keys(snapshot.document_revisions).length ||
+        Object.entries(expected).some(([id, revision]) => snapshot.document_revisions[id] !== revision)) {
         throw new Error('FAQ RAG draft contains unexpected document revisions');
       }
       await client.publish(snapshotId);

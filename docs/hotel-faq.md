@@ -48,6 +48,13 @@ Set `FAQ_RAG_BASE_URL`, `FAQ_RAG_PROJECT_ID`, `FAQ_RAG_KB_ID`, and
 `FAQ_RAG_PROPERTY_ID` in the private deployment configuration. Place the
 project-scoped RAG key in `${HOTEL_STATE_DIR}/faq-rag-api-key` with mode 0600.
 Include `-f deploy/ten-env/faq-rag.yaml` with the base Compose file.
+When multiple independent HAIP deployments use the same KB, set
+`FAQ_RAG_DOCUMENT_ID` on each additional deployment to give its FAQ document a
+distinct identity. Set `FAQ_RAG_PEER_DOCUMENT_ID` to the other deployment's
+document on each side when two deployments share this KB. Connect lookups
+filter to their own document. The RAG API's own callers can use
+`document_ids` to select the intended deployment.
+
 The key needs `kb:read`, `kb:publish`, `chunks:write`, `documents:read`,
 `documents:write`, `jobs:read`, and `query:read`. The deployment credential
 never goes into the dashboard or the DSH Skill.

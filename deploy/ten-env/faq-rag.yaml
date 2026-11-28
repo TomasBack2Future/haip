@@ -5,6 +5,8 @@ services:
       FAQ_RAG_PROJECT_ID: ${FAQ_RAG_PROJECT_ID:?}
       FAQ_RAG_KB_ID: ${FAQ_RAG_KB_ID:?}
       FAQ_RAG_PROPERTY_ID: ${FAQ_RAG_PROPERTY_ID:?}
+      FAQ_RAG_DOCUMENT_ID: ${FAQ_RAG_DOCUMENT_ID:-}
+      FAQ_RAG_PEER_DOCUMENT_ID: ${FAQ_RAG_PEER_DOCUMENT_ID:-}
       FAQ_RAG_API_KEY_FILE: /run/secrets/faq_rag_api_key
     secrets:
       - faq_rag_api_key

@@ -15,7 +15,7 @@ describe('FAQ RAG integration', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('sends a stable chunk ID and revision with the guest-facing FAQ', () => {
-    expect(faqChunks([current])).toEqual([{
+    expect(faqChunks([current], (id) => `haip-faq-${id}`)).toEqual([{
       external_chunk_id: `haip-faq-${faqId}`,
       content: 'Category: Facilities\nQuestion: Is the pool open?\nAnswer: The pool is closed.\nKeywords: pool, piscina',
       metadata: { haip_faq_id: faqId, haip_faq_version: 2 },
@@ -33,6 +33,18 @@ describe('FAQ RAG integration', () => {
     expect(await client.search('Is the pool open?')).toEqual([{ id: faqId, version: 2 }]);
     expect(String(fetch.mock.calls[0][0])).toBe('https://rag.example.test/v1/projects/project/knowledge-bases/kb:query');
     expect(JSON.parse(fetch.mock.calls[0][1].body).document_ids).toEqual([client.documentId]);
+  });
+
+  it('isolates chunk identities and recognizes only the explicitly configured peer', () => {
+    const ten = new FaqRagClient(propertyId, new URL('https://rag.example.test'), 'project', 'kb', 'test');
+    const relay = new FaqRagClient(propertyId, new URL('https://rag.example.test'), 'project', 'kb', 'test',
+      'haip-relay-faq', ten.documentId);
+    expect(relay.chunkId(faqId)).not.toBe(ten.chunkId(faqId));
+    const job = { id: 'job', status: 'ready', kind: 'build', payload: { revision_id: 'rev' },
+      snapshot_id: 'snapshot', document_id: ten.documentId, idempotency_key: ten.jobPrefix + 'sync' };
+    expect(relay.ownsJob(job)).toBe(true);
+    expect(relay.ownsJob({ ...job, idempotency_key: 'manual-import' })).toBe(false);
+    expect(relay.ownsJob({ ...job, document_id: 'unrelated', idempotency_key: 'unrelated:sync' })).toBe(false);
   });
 
   it.each([1, 2])('reads the current HAIP answer when the RAG hit has version %s', async (version) => {

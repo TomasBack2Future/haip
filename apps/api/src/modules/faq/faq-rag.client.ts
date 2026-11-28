@@ -9,6 +9,8 @@ export interface FaqChunk {
 export interface FaqRagJob {
   id: string;
   status: string;
+  kind: string;
+  payload: { revision_id?: string };
   document_id: string;
   snapshot_id: string;
   idempotency_key: string;
@@ -21,6 +23,7 @@ export interface FaqRagSnapshot {
   source_job_ids: string[];
 }
 
+const documentIdPattern = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,87}$/;
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 class RagHttpError extends Error {
@@ -40,8 +43,14 @@ export class FaqRagClient {
     private readonly projectId: string,
     readonly kbId: string,
     private readonly apiKey: string,
+    documentId = `haip-faq-${propertyId}`,
+    readonly peerDocumentId?: string,
   ) {
-    this.documentId = `haip-faq-${propertyId}`;
+    if (!documentIdPattern.test(documentId) || (peerDocumentId !== undefined &&
+      (!documentIdPattern.test(peerDocumentId) || peerDocumentId === documentId))) {
+      throw new Error('Invalid FAQ RAG document binding');
+    }
+    this.documentId = documentId;
     this.jobPrefix = `${this.documentId}:`;
     this.kbPath = `/v1/projects/${encodeURIComponent(projectId)}/knowledge-bases/${encodeURIComponent(kbId)}`;
   }
@@ -59,7 +68,19 @@ export class FaqRagClient {
       base.pathname !== '/' || base.search || base.hash || !key || /[\r\n]/.test(key)) {
       throw new Error('Invalid FAQ RAG connection configuration');
     }
-    return new FaqRagClient(property, base, project, kb, key);
+    return new FaqRagClient(property, base, project, kb, key,
+      process.env['FAQ_RAG_DOCUMENT_ID'] || undefined, process.env['FAQ_RAG_PEER_DOCUMENT_ID'] || undefined);
+  }
+
+  ownsJob(job: FaqRagJob) {
+    return (job.document_id === this.documentId || job.document_id === this.peerDocumentId) &&
+      job.idempotency_key?.startsWith(`${job.document_id}:`);
+  }
+
+  chunkId(id: string) {
+    // Keep existing IDs for the default document. Separate deployments may
+    // import the same FAQ UUID, so an explicit document also namespaces chunks.
+    return this.documentId === `haip-faq-${this.propertyId}` ? `haip-faq-${id}` : `${this.documentId}-${id}`;
   }
 
   async knowledgeBase() {
@@ -84,7 +105,7 @@ export class FaqRagClient {
     let result;
     if (chunks.length) {
       result = await this.request<{ job_id: string; snapshot_id: string }>(`${document}/chunks`, 'PUT',
-        { name: 'HAIP Hotel FAQ', chunks }, { 'Idempotency-Key': idempotencyKey });
+        { name: this.documentId === `haip-faq-${this.propertyId}` ? 'HAIP Hotel FAQ' : `HAIP Hotel FAQ (${this.documentId})`, chunks }, { 'Idempotency-Key': idempotencyKey });
     } else {
       const { headers } = await this.request<unknown>(document);
       const etag = headers.get('ETag');
