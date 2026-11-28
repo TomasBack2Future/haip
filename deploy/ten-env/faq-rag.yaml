@@ -1,0 +1,14 @@
+services:
+  api:
+    environment:
+      FAQ_RAG_BASE_URL: ${FAQ_RAG_BASE_URL:?}
+      FAQ_RAG_PROJECT_ID: ${FAQ_RAG_PROJECT_ID:?}
+      FAQ_RAG_KB_ID: ${FAQ_RAG_KB_ID:?}
+      FAQ_RAG_PROPERTY_ID: ${FAQ_RAG_PROPERTY_ID:?}
+      FAQ_RAG_API_KEY_FILE: /run/secrets/faq_rag_api_key
+    secrets:
+      - faq_rag_api_key
+
+secrets:
+  faq_rag_api_key:
+    file: ${HOTEL_STATE_DIR:?}/faq-rag-api-key

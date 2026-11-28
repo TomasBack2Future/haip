@@ -11,6 +11,7 @@ export { organizations } from './organization.js';
 // Property
 export { properties } from './property.js';
 export { faqEntries } from './faq.js';
+export { faqRagSync } from './faq-rag-sync.js';
 
 // Staff notifications
 export {

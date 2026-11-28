@@ -4,8 +4,8 @@ Employees manage each hotel's FAQ from **Hotel FAQ** in the HAIP dashboard.
 The editor uses the active property and the regular HAIP operations
 permissions. The category, question, answer, and optional search keywords are
 stored in PostgreSQL. Use English and Spanish synonyms in the keywords for
-questions visitors may phrase differently. The latest saved answer is returned
-by the next lookup. Staff can edit an announcement when the situation changes.
+questions visitors may phrase differently. Staff can edit an announcement when
+the situation changes.
 
 ## Agent API
 
@@ -25,6 +25,32 @@ The search response provides no booking receipt.
 Staff CRUD is at `api/v1/faq`, using HAIP's normal OIDC roles. Reads use
 `ops.read` and mutations use `ops.manage`. Use the version returned by
 the list to update or delete. Each successful mutation has an HAIP audit entry.
+
+## RAG Service integration
+
+The optional ten_env Compose overlay `deploy/ten-env/faq-rag.yaml` binds one
+HAIP property to one MinerU knowledge base. The API periodically compares a
+snapshot of published HAIP FAQs with the last synchronized digest. Each FAQ
+becomes a stable chunk in the property's managed document, including its
+question, answer, category, synonyms and HAIP revision. The sync worker waits
+for the durable RAG build to become ready before publishing. Removing the last
+FAQ removes the managed document in the next snapshot. Other documents in the
+KB can have their own publishing process. If that process already has an open
+draft, finish publishing it before the HAIP worker can start another one.
+
+The Connect FAQ tool searches the managed document through RAG Service and
+loads current answers from PostgreSQL. If the results refer to stale or deleted
+HAIP revisions, or RAG returns no results or is temporarily unavailable, it uses
+the local property FAQ search. The Connect request and response shapes stay the
+same for existing agents.
+
+Set `FAQ_RAG_BASE_URL`, `FAQ_RAG_PROJECT_ID`, `FAQ_RAG_KB_ID`, and
+`FAQ_RAG_PROPERTY_ID` in the private deployment configuration. Place the
+project-scoped RAG key in `${HOTEL_STATE_DIR}/faq-rag-api-key` with mode 0600.
+Include `-f deploy/ten-env/faq-rag.yaml` with the base Compose file.
+The key needs `kb:read`, `kb:publish`, `chunks:write`, `documents:read`,
+`documents:write`, `jobs:read`, and `query:read`. The deployment credential
+never goes into the dashboard or the DSH Skill.
 
 ## ten_env deployment
 
