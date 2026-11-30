@@ -14,12 +14,19 @@ const current = {
 describe('FAQ RAG integration', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('sends a stable chunk ID and revision with the guest-facing FAQ', () => {
+  it('stores each FAQ as a RAG Service question-answer item with its HAIP identity', () => {
     expect(faqChunks([current], (id) => `haip-faq-${id}`)).toEqual([{
       external_chunk_id: `haip-faq-${faqId}`,
-      content: 'Category: Facilities\nQuestion: Is the pool open?\nAnswer: The pool is closed.\nKeywords: pool, piscina',
-      metadata: { haip_faq_id: faqId, haip_faq_version: 2 },
+      question: 'Is the pool open?',
+      answer: 'The pool is closed.',
+      metadata: { haip_faq_id: faqId, haip_faq_version: 2, category: 'Facilities', keywords: 'pool, piscina' },
     }]);
+  });
+
+  it('omits empty keywords from the item metadata', () => {
+    const chunk = faqChunks([{ ...current, keywords: '' }], (id) => id)[0]!;
+    expect(chunk.metadata).toEqual({ haip_faq_id: faqId, haip_faq_version: 2, category: 'Facilities' });
+    expect(chunk).not.toHaveProperty('content');
   });
 
   it('queries only the hotel document and rejects hits from other documents', async () => {

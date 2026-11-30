@@ -24,13 +24,14 @@ type FaqContent = Pick<typeof faqEntries.$inferSelect, 'id' | 'category' | 'ques
 export function faqChunks(entries: FaqContent[], chunkId: (id: string) => string): FaqChunk[] {
   return entries.map((entry) => ({
     external_chunk_id: chunkId(entry.id),
-    content: [
-      `Category: ${entry.category}`,
-      `Question: ${entry.question}`,
-      `Answer: ${entry.answer}`,
-      ...(entry.keywords ? [`Keywords: ${entry.keywords}`] : []),
-    ].join('\n'),
-    metadata: { haip_faq_id: entry.id, haip_faq_version: entry.version },
+    question: entry.question,
+    answer: entry.answer,
+    metadata: {
+      haip_faq_id: entry.id,
+      haip_faq_version: entry.version,
+      category: entry.category,
+      ...(entry.keywords ? { keywords: entry.keywords } : {}),
+    },
   }));
 }
 

@@ -1,9 +1,12 @@
 import { readFileSync } from 'node:fs';
 
+// A RAG Service FAQ item: it renders and stores the chunk as "Question: …\nAnswer: …",
+// the same form the retrieval agent's FAQ template reads back.
 export interface FaqChunk {
   external_chunk_id: string;
-  content: string;
-  metadata: { haip_faq_id: string; haip_faq_version: number };
+  question: string;
+  answer: string;
+  metadata: { haip_faq_id: string; haip_faq_version: number; category: string; keywords?: string };
 }
 
 export interface FaqRagJob {
