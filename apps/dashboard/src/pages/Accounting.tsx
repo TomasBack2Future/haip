@@ -1,4 +1,3 @@
-import { appPath } from '../lib/appPath';
 import { useState } from 'react';
 import { Routes, Route, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -329,8 +328,20 @@ function AccountingHome() {
     return <div className="flex items-center justify-center h-64 text-telivity-mid-grey">{t('accounting.selectProperty')}</div>;
   }
 
-  const exportUrl = (path: string) =>
-    appPath(`/api/v1/accounting-export/${path}?propertyId=${propertyId}&date=${today}`);
+  // The export endpoints require the staff bearer token, which a plain link cannot send.
+  const downloadExport = (path: string) =>
+    api
+      .get(`/v1/accounting-export/${path}`, { params: { propertyId, date: today }, responseType: 'blob' })
+      .then((r) => {
+        const url = URL.createObjectURL(r.data);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${path.replace(/\.csv$/, '')}-${today}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      });
 
   const agingRaw = agingData?.data ?? agingData;
   const aging: AgingReport | null = agingRaw?.buckets ? (agingRaw as AgingReport) : null;
@@ -367,12 +378,12 @@ function AccountingHome() {
       <div className="bg-white rounded-xl shadow-sm p-5 mb-4">
         <h2 className="text-sm font-semibold text-telivity-navy mb-3">{t('accounting.csvExports')}</h2>
         <div className="flex flex-wrap gap-2">
-          <a href={exportUrl('revenue-journal.csv')} className="inline-flex items-center gap-2 border border-gray-200 rounded-lg px-4 py-2 text-sm font-medium hover:bg-telivity-light-grey">
+          <button type="button" onClick={() => downloadExport('revenue-journal.csv')} className="inline-flex items-center gap-2 border border-gray-200 rounded-lg px-4 py-2 text-sm font-medium hover:bg-telivity-light-grey">
             <Download size={14} /> {t('accounting.revenueJournal')}
-          </a>
-          <a href={exportUrl('trial-balance.csv')} className="inline-flex items-center gap-2 border border-gray-200 rounded-lg px-4 py-2 text-sm font-medium hover:bg-telivity-light-grey">
+          </button>
+          <button type="button" onClick={() => downloadExport('trial-balance.csv')} className="inline-flex items-center gap-2 border border-gray-200 rounded-lg px-4 py-2 text-sm font-medium hover:bg-telivity-light-grey">
             <Download size={14} /> {t('accounting.folioLedgerTrialBalance')}
-          </a>
+          </button>
           <button
             type="button"
             onClick={async () => {

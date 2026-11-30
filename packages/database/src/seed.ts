@@ -1189,7 +1189,19 @@ async function main() {
       executedAt: ts(-1, 3, 0),
       createdAt: ts(-1, 3, 0),
       inputSnapshot: { foliosScanned: 16, shiftsScanned: 1 },
-      recommendation: { anomalies: 1, topAnomaly: { type: 'unposted_charge', severity: 'warning' } },
+      recommendation: {
+        anomalies: [
+          {
+            anomalyType: 'unposted_charge',
+            severity: 'warning',
+            affectedEntity: { type: 'folio', id: 'f2000001-0000-4000-a000-000000000001' },
+            description: 'Room charge for the business date was not posted to an in-house folio.',
+            suggestedAction: 'Post the missing room charge before closing the business day.',
+            confidence: 0.82,
+          },
+        ],
+        summary: { total: 1, critical: 0, warning: 1, info: 0 },
+      },
     },
   ]);
 
