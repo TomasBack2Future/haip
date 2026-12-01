@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateStay, maskEmail, nightlyTax, splitParty, stayNights, type RoomTypeFacts } from './hotel-agent.logic';
+import { evaluateStay, maskEmail, nameMatches, nextConfirmationNumber, nightlyTax, splitParty, stayNights, type RoomTypeFacts } from './hotel-agent.logic';
 
 const deluxe: RoomTypeFacts = {
   roomTypeId: 'dk', name: 'Deluxe King', code: 'DKG', maxOccupancy: 2, totalRooms: 4,
@@ -52,5 +52,18 @@ describe('hotel agent rules', () => {
   it('masks guest email for phone lookups', () => {
     expect(maskEmail('jane.doe@example.com')).toBe('j***@example.com');
     expect(maskEmail(null)).toBeNull();
+  });
+
+  it('verifies a spoken name against first, last or full name only', () => {
+    expect(nameMatches(' patrick ', 'Patrick', 'Demo')).toBe(true);
+    expect(nameMatches('Patrick  Demo', 'Patrick', 'Demo')).toBe(true);
+    expect(nameMatches('demo', 'Patrick', 'Demo')).toBe(true);
+    expect(nameMatches('Pat', 'Patrick', 'Demo')).toBe(false);
+    expect(nameMatches('', 'Patrick', 'Demo')).toBe(false);
+  });
+
+  it('issues short confirmation numbers after the highest one already used', () => {
+    expect(nextConfirmationNumber('AH-', [], 1001)).toBe('AH-1001');
+    expect(nextConfirmationNumber('AH-', ['AH-1001', 'AH-1027', 'HAIP-XYZ', 'AH-12x'], 1001)).toBe('AH-1028');
   });
 });

@@ -147,3 +147,18 @@ export function maskEmail(email: string | null | undefined): string | null {
 export function sameHotelName(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
+
+/** Spoken-name match for caller verification: first name, last name or full name, case- and space-insensitive. */
+export function nameMatches(spoken: string, firstName: string, lastName: string): boolean {
+  const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+  const n = norm(spoken);
+  return !!n && [firstName, lastName, `${firstName} ${lastName}`].map(norm).includes(n);
+}
+
+/** Next short confirmation number after the highest one already issued with this prefix. */
+export function nextConfirmationNumber(prefix: string, issued: string[], start: number): string {
+  const numbers = issued
+    .filter((c) => c.startsWith(prefix) && /^\d+$/.test(c.slice(prefix.length)))
+    .map((c) => Number(c.slice(prefix.length)));
+  return `${prefix}${Math.max(start - 1, ...numbers) + 1}`;
+}

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { IsEmail, IsInt, IsOptional, IsString, Length, Max, Min } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -19,6 +19,23 @@ class ReserveBody {
   @IsString() @Length(7, 30) phone!: string;
   @IsOptional() @IsEmail() email?: string;
   @IsOptional() @IsString() @Length(0, 500) special_requests?: string;
+}
+
+class ModifyBody {
+  @IsOptional() @IsString() @Length(10, 10) check_in?: string;
+  @IsOptional() @IsString() @Length(10, 10) check_out?: string;
+  @IsOptional() @IsString() @Length(1, 100) room_type?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(40) adults?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(40) children?: number;
+  @IsOptional() @IsString() @Length(0, 500) special_requests?: string;
+}
+
+class CancelBody {
+  @IsOptional() @IsString() @Length(0, 300) reason?: string;
+}
+
+class NoteBody {
+  @IsString() @Length(1, 1000) note!: string;
 }
 
 type Req = { connect?: ConnectPrincipal };
@@ -90,6 +107,49 @@ export class HotelAgentController {
       phone: body.phone, ...(body.email ? { email: body.email } : {}),
       ...(body.special_requests ? { specialRequests: body.special_requests } : {}),
     });
+  }
+
+  @Get('reservations/verify')
+  @ApiOperation({ summary: 'Two-factor lookup: name plus confirmation number, arrival date or phone last four digits' })
+  async verify(
+    @Param('hotelName') name: string, @Req() req: Req, @Query('name') guestName: string,
+    @Query('confirmation_number') confirmationNumber?: string, @Query('check_in') checkIn?: string, @Query('phone_last4') phoneLast4?: string,
+  ) {
+    return this.hotels.verify(await this.hotels.resolve(name, req.connect), {
+      name: guestName, ...(confirmationNumber ? { confirmationNumber } : {}), ...(checkIn ? { checkIn } : {}), ...(phoneLast4 ? { phoneLast4 } : {}),
+    });
+  }
+
+  @Patch('reservations/:confirmationNumber')
+  @ApiOperation({ summary: 'Change dates, room type, guests or requests; re-checked like a new booking' })
+  async modify(@Param('hotelName') name: string, @Param('confirmationNumber') confirmation: string, @Req() req: Req, @Body() body: ModifyBody) {
+    if (!Object.values(body).some((v) => v !== undefined)) throw new BadRequestException('Nothing to change');
+    return this.hotels.modify(await this.hotels.resolve(name, req.connect), confirmation, {
+      ...(body.check_in ? { checkIn: body.check_in } : {}), ...(body.check_out ? { checkOut: body.check_out } : {}),
+      ...(body.room_type ? { roomType: body.room_type } : {}), ...(body.adults !== undefined ? { adults: body.adults } : {}),
+      ...(body.children !== undefined ? { children: body.children } : {}),
+      ...(body.special_requests !== undefined ? { specialRequests: body.special_requests } : {}),
+    });
+  }
+
+  @Post('reservations/:confirmationNumber/cancel')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Cancel a reservation under the hotel cancellation policy' })
+  async cancel(@Param('hotelName') name: string, @Param('confirmationNumber') confirmation: string, @Req() req: Req, @Body() body: CancelBody) {
+    return this.hotels.cancel(await this.hotels.resolve(name, req.connect), confirmation, body?.reason);
+  }
+
+  @Get('reservations/:confirmationNumber/notes')
+  @ApiOperation({ summary: 'Ops Notes on a reservation' })
+  async notes(@Param('hotelName') name: string, @Param('confirmationNumber') confirmation: string, @Req() req: Req) {
+    return this.hotels.notes(await this.hotels.resolve(name, req.connect), confirmation);
+  }
+
+  @Post('reservations/:confirmationNumber/notes')
+  @HttpCode(201)
+  @ApiOperation({ summary: 'Add an Ops Note to a reservation' })
+  async addNote(@Param('hotelName') name: string, @Param('confirmationNumber') confirmation: string, @Req() req: Req, @Body() body: NoteBody) {
+    return this.hotels.addNote(await this.hotels.resolve(name, req.connect), confirmation, body.note);
   }
 
   @Get('reservations')

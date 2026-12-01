@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { HotelAgentService } from './hotel-agent.service';
 
 const HOTEL_ID = 'a0000002-0000-4000-a000-000000000002';
@@ -85,5 +85,71 @@ describe('HotelAgentService', () => {
     const results = await Promise.allSettled([service.reserve(hotel, stay), service.reserve(hotel, { ...stay, firstName: 'John' })]);
     expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
     expect(booking.book).toHaveBeenCalledTimes(1);
+  });
+
+  describe('existing reservations', () => {
+    const existing = {
+      id: 'res-1', status: 'confirmed', check_in: '2026-12-02', check_out: '2026-12-05', nights: 3, adults: 2, children: 0,
+      room_type_id: 'dk', rate_plan_id: 'dk-bar', room_id: 'room-401', total: '705.38', currency_code: 'USD', special_requests: null,
+      confirmation_number: 'AH-1003', first_name: 'Patrick', last_name: 'Demo', room_type: 'Deluxe King', room_number: '401',
+    };
+    function withReservation(reservation: any, extra: (s: string) => any = () => undefined) {
+      const state = { booked: 0 };
+      const { service, booking } = makeService(state);
+      const db: any = (service as any).db;
+      const base = db.execute.getMockImplementation();
+      const updates: string[] = [];
+      db.execute.mockImplementation(async (q: any) => {
+        const s = JSON.stringify(q?.queryChunks ?? q);
+        const handled = extra(s);
+        if (handled !== undefined) return handled;
+        if (s.includes('r.special_requests, b.confirmation_number')) return reservation ? [reservation] : [];
+        if (s.includes('from reservations where room_id')) return [];
+        if (s.includes('update reservations')) { updates.push(s); return []; }
+        return base(q);
+      });
+      db.transaction = vi.fn(async (fn: any) => fn({ execute: db.execute, insert: () => ({ values: async () => undefined }) }));
+      (booking as any).cancel = vi.fn(async () => ({ cancellationNumber: 'CXL-1', penaltyApplied: false, penaltyAmount: 0, refundAmount: 705.38 }));
+      return { service, booking, db, updates };
+    }
+
+    it('needs a second factor and reveals nothing for the wrong name', async () => {
+      const { service } = withReservation(existing, (s) => s.includes('order by r.arrival_date limit 20')
+        ? [{ confirmation_number: 'AH-1003', first_name: 'Patrick', last_name: 'Demo' }] : undefined);
+      const hotel = await service.resolve('Agora Hotel');
+      await expect(service.verify(hotel, { name: 'Patrick' })).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.verify(hotel, { name: 'Somebody', confirmationNumber: 'AH-1003' })).resolves.toMatchObject({ verified: false, reservations: [] });
+    });
+
+    it('re-checks a change without counting the reservation itself and stores the tax-inclusive total', async () => {
+      const { service, updates } = withReservation(existing);
+      const hotel = await service.resolve('Agora Hotel');
+      const avail = (service as any).availability.searchAvailability;
+      const result = await service.modify(hotel, 'ah-1003', { checkOut: '2026-12-06' });
+      expect(avail).toHaveBeenLastCalledWith(HOTEL_ID, '2026-12-02', '2026-12-06', 'dk', undefined, { excludeReservationId: 'res-1' });
+      expect(result).toMatchObject({ status: 'modified', nights: 4, subtotal: '836.00', tax: '104.50', total: '940.50', price_difference: '235.12' });
+      expect(updates[0]).toContain('940.50');
+    });
+
+    it('refuses to change a cancelled reservation and cancels through HAIP', async () => {
+      const { service, booking } = withReservation({ ...existing, status: 'cancelled' });
+      const hotel = await service.resolve('Agora Hotel');
+      await expect(service.modify(hotel, 'AH-1003', { adults: 1 })).rejects.toBeInstanceOf(ConflictException);
+      await expect(service.cancel(hotel, 'AH-1003')).resolves.toMatchObject({ already_cancelled: true });
+      expect((booking as any).cancel).not.toHaveBeenCalled();
+      const live = withReservation(existing);
+      const result = await live.service.cancel(await live.service.resolve('Agora Hotel'), 'AH-1003', 'plans changed');
+      expect((live.booking as any).cancel).toHaveBeenCalledWith('AH-1003', 'plans changed');
+      expect(result).toMatchObject({ status: 'cancelled', cancellation_number: 'CXL-1', refund_amount: '705.38' });
+    });
+
+    it('gives a new booking the next short confirmation number', async () => {
+      const issued = [{ confirmation_number: 'AH-1026' }, { confirmation_number: 'AH-1027' }];
+      const { service } = withReservation(existing, (s) => s.includes("confirmation_number like") ? issued
+        : s.includes('update bookings set confirmation_number') ? [{ confirmation_number: 'AH-1028' }] : undefined);
+      const hotel = { ...(await service.resolve('Agora Hotel')), confirmationPrefix: 'AH-', confirmationStart: 1001 };
+      const result = await service.reserve(hotel, stay);
+      expect(result.confirmation_numbers).toEqual(['AH-1028']);
+    });
   });
 });
