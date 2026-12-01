@@ -9,6 +9,9 @@ import { ConnectInsightsService } from './connect-insights.service';
 import { ConnectPaymentService } from './connect-payment.service';
 import { ConnectCredentialsController } from './connect-credentials.controller';
 import { ConnectCredentialsService } from './connect-credentials.service';
+import { HotelAgentController } from './hotel-agent.controller';
+import { HotelAgentService } from './hotel-agent.service';
+import { FaqModule } from '../faq/faq.module';
 import { ReservationModule } from '../reservation/reservation.module';
 import { WebhookModule } from '../webhook/webhook.module';
 import { AuthModule } from '../auth/auth.module';
@@ -28,8 +31,9 @@ import { CONNECT_CHECKOUT_STRIPE_HANDLER } from '../payment/connect-checkout-str
     PolicyModule,
     FolioModule,
     PaymentModule,
+    FaqModule,
   ],
-  controllers: [ConnectController, ConnectCredentialsController],
+  controllers: [ConnectController, ConnectCredentialsController, HotelAgentController],
   providers: [
     ConnectSearchService,
     ConnectContentService,
@@ -38,6 +42,7 @@ import { CONNECT_CHECKOUT_STRIPE_HANDLER } from '../payment/connect-checkout-str
     ConnectInsightsService,
     ConnectCredentialsService,
     ConnectPaymentService,
+    HotelAgentService,
     {
       provide: CONNECT_CHECKOUT_STRIPE_HANDLER,
       useExisting: ConnectPaymentService,

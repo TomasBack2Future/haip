@@ -8,5 +8,6 @@ import { FaqService } from './faq.service';
   imports: [AuthModule],
   controllers: [FaqController, ConnectFaqController],
   providers: [FaqService, FaqRagService],
+  exports: [FaqService],
 })
 export class FaqModule {}
