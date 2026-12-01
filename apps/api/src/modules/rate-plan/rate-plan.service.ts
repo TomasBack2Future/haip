@@ -133,7 +133,8 @@ export class RatePlanService {
     // A restriction row "covers" a date when its range includes it (ISO dates compare lexically).
     const covers = (r: any, date: string) => r.startDate <= date && r.endDate >= date;
 
-    if (restrictions.some((r: any) => r.isClosed)) {
+    // Stop-sell applies to occupied nights only; the check-out date is not one.
+    if (restrictions.some((r: any) => r.isClosed && r.startDate <= lastConsumedNight)) {
       throw new BadRequestException('Rate plan is closed (stop-sell) for the selected dates');
     }
     if (restrictions.some((r: any) => r.closedToArrival && covers(r, checkIn))) {

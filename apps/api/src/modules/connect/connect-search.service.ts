@@ -293,8 +293,9 @@ export class ConnectSearchService {
         ),
       );
 
-    // Check if rate is closed for any date in range
-    const isClosed = restrictions.some((r: any) => r.isClosed);
+    // Check if rate is closed on any occupied night (the check-out date is not one)
+    const lastNight = new Date(Date.parse(`${checkOut}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    const isClosed = restrictions.some((r: any) => r.isClosed && r.startDate <= lastNight);
     if (isClosed) return null;
 
     // Check CTA/CTD

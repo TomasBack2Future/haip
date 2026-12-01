@@ -57,6 +57,18 @@ describe('RatePlanService.assertSellable', () => {
     ).rejects.toThrow(/closed \(stop-sell\)/);
   });
 
+  it('ignores a stop-sell that starts on the check-out date, which is not an occupied night', async () => {
+    await expect(
+      svcWith([{ startDate: CHECK_OUT, endDate: CHECK_OUT, isClosed: true }]).assertSellable(PROPERTY, RATE_PLAN, CHECK_IN, CHECK_OUT),
+    ).resolves.toBeUndefined();
+  });
+
+  it('rejects a stop-sell on the last occupied night', async () => {
+    await expect(
+      svcWith([{ startDate: LAST_NIGHT, endDate: LAST_NIGHT, isClosed: true }]).assertSellable(PROPERTY, RATE_PLAN, CHECK_IN, CHECK_OUT),
+    ).rejects.toThrow(/closed \(stop-sell\)/);
+  });
+
   it('rejects closed-to-arrival on the check-in date', async () => {
     await expect(
       svcWith([{ ...span, closedToArrival: true }]).assertSellable(PROPERTY, RATE_PLAN, CHECK_IN, CHECK_OUT),

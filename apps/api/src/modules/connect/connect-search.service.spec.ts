@@ -310,5 +310,25 @@ describe('ConnectSearchService', () => {
         expect(result.results[0]!.roomTypes).toHaveLength(0);
       }
     });
+
+    it('keeps a rate whose stop-sell falls only on the check-out date', async () => {
+      let callCount = 0;
+      mockDb.select.mockImplementation(() => ({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockImplementation(() => {
+            callCount++;
+            if (callCount === 1) return Promise.resolve([mockProperty]);
+            if (callCount === 2) return Promise.resolve([mockRoomType]);
+            if (callCount === 3) return Promise.resolve([mockRatePlan]);
+            if (callCount === 4) return Promise.resolve([{ isClosed: true, startDate: '2024-06-03', endDate: '2024-06-03' }]);
+            return Promise.resolve([]);
+          }),
+        }),
+      }));
+
+      const result = await service.search({ propertyId: 'prop-1', checkIn: '2024-06-01', checkOut: '2024-06-03' });
+
+      expect(result.results[0]!.roomTypes[0]!.rates).toHaveLength(1);
+    });
   });
 });
