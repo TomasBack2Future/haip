@@ -121,9 +121,11 @@ export default function Sidebar({ mobileOpen, onClose }: SidebarProps) {
     ? t('header.allProperties', { defaultValue: 'All Properties' })
     : t('nav.tagline');
 
+  const staffNav = properties.find((p) => p.id === propertyId)?.settings?.staffNav;
+  const inStaffMenu = (item: NavItem) => !Array.isArray(staffNav) || staffNav.includes(item.to.split('?')[0]!);
   const visibleSections = NAV_SECTIONS.map((section) => ({
     ...section,
-    items: section.items.filter((item) => isItemVisible(item, hasPermission, hasRole)),
+    items: section.items.filter((item) => inStaffMenu(item) && isItemVisible(item, hasPermission, hasRole)),
   })).filter((section) => section.items.length > 0);
 
   return (

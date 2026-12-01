@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import AppLayout from './components/layout/AppLayout';
 import PropertyScopeBoundary from './components/layout/PropertyScopeBoundary';
+import HomeRoute from './components/layout/HomeRoute';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { SkeletonPage } from './components/ui/Skeleton';
 import { useRealtimeInvalidation } from './hooks/useRealtimeInvalidation';
@@ -42,7 +43,7 @@ export default function App() {
         <Suspense fallback={<SkeletonPage />}>
           <PropertyScopeBoundary>
             <Routes>
-              <Route path="/" element={<Dashboard />} />
+              <Route path="/" element={<HomeRoute><Dashboard /></HomeRoute>} />
               <Route path="/front-desk" element={<FrontDesk />} />
               {isBookingRequestsUiEnabled() && (
                 <Route path="/booking-requests/*" element={<BookingRequests />} />

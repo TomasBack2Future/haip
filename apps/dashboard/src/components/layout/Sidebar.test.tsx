@@ -7,10 +7,11 @@ import Sidebar from './Sidebar';
 const auth = vi.hoisted(() => ({
   permissions: new Set<string>(['reservations.read']),
   propertyId: null as string | null,
+  properties: [] as Array<{ id: string; name: string; code: string; settings?: Record<string, unknown> }>,
 }));
 
 vi.mock('../../context/PropertyContext', () => ({
-  useProperty: () => ({ propertyId: auth.propertyId, isPortfolioMode: auth.propertyId === 'portfolio', properties: [] }),
+  useProperty: () => ({ propertyId: auth.propertyId, isPortfolioMode: auth.propertyId === 'portfolio', properties: auth.properties }),
 }));
 
 vi.mock('../../context/AuthContext', () => ({
@@ -23,6 +24,7 @@ vi.mock('../../context/AuthContext', () => ({
 describe('Sidebar', () => {
   beforeEach(() => {
     auth.propertyId = null;
+    auth.properties = [];
     auth.permissions = new Set([
       'dashboard.view',
       'frontdesk.access',
@@ -54,6 +56,22 @@ describe('Sidebar', () => {
     renderWithProviders(<Sidebar mobileOpen={false} onClose={() => {}} />);
     expect(screen.getByRole('link', { name: 'Reservations' })).toHaveAttribute('href', '/reservations?propertyId=property-a');
     expect(screen.getByRole('link', { name: 'Users & Roles' })).toHaveAttribute('href', '/settings?tab=users&propertyId=property-a');
+  });
+
+  it("shows only the hotel's configured staff menu and keeps the full menu elsewhere", () => {
+    auth.properties = [
+      { id: 'demo', name: 'Agora Hotel', code: 'AGSD', settings: { staffNav: ['/rooms', '/reservations', '/faq'] } },
+      { id: 'full', name: 'Agora Resort Hotel', code: 'AGORA' },
+    ];
+    auth.permissions.add('ops.read');
+    auth.propertyId = 'demo';
+    const { unmount } = renderWithProviders(<Sidebar mobileOpen={false} onClose={() => {}} />);
+    expect(screen.getAllByRole('link').map((a) => a.textContent?.trim())).toEqual(['Reservations', 'Rooms', 'Hotel FAQ']);
+    unmount();
+    auth.propertyId = 'full';
+    renderWithProviders(<Sidebar mobileOpen={false} onClose={() => {}} />);
+    expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
   });
 
   it('keeps an explicit portfolio choice in navigation links', () => {

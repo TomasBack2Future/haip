@@ -14,6 +14,10 @@ export interface PropertySummary {
   staffPrimaryColor?: string | null;
   staffAccentColor?: string | null;
   settings?: {
+    /** Demo/staff menu: only these sidebar routes are shown for this property (all when absent). */
+    staffNav?: string[];
+    /** Route the home page redirects to for this property. */
+    staffHome?: string;
     kpiThresholds?: {
       occupancyRate?: { warnBelow?: number; goodAbove?: number };
       adr?: { warnBelow?: number };
