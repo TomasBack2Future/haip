@@ -37,6 +37,7 @@ export interface ConnectPrincipal {
   scope: 'property' | 'platform';
   propertyId?: string;
   credentialId?: string;
+  reservationContact?: boolean;
 }
 
 /**
@@ -104,6 +105,7 @@ export class ApiKeyGuard implements CanActivate {
           scope: 'property',
           propertyId: cred.propertyId,
           credentialId: cred.id,
+          ...(cred.scopes?.includes('reservation_contact') ? { reservationContact: true } : {}),
         };
         return true;
       }

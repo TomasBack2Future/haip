@@ -61,6 +61,26 @@ describe('HotelAgentService', () => {
     await expect(makeService({ booked: 0 }).service.resolve('Agora Hotel', { scope: 'property', propertyId: HOTEL_ID })).resolves.toBeTruthy();
   });
 
+  it('only exposes the stored booking contact to a property verification credential', async () => {
+    const row = { confirmation_number: 'AH-1003', first_name: 'Robin', last_name: 'Lee', contact_phone: '+12025550142' };
+    const db = { execute: vi.fn().mockResolvedValue([row]) };
+    const service = new HotelAgentService(db as any, {} as any, {} as any);
+    const hotel = await makeService({ booked: 0 }).service.resolve('Agora Hotel');
+    vi.spyOn(service, 'resolve').mockResolvedValue(hotel);
+    const principal = { scope: 'property' as const, propertyId: HOTEL_ID, reservationContact: true };
+    for (const denied of [undefined, { scope: 'platform' as const }, { ...principal, reservationContact: false }]) {
+      await expect(service.verificationContact('Agora Hotel', denied, 'Robin Lee', 'AH-1003')).rejects.toThrow();
+    }
+    expect(db.execute).not.toHaveBeenCalled();
+    const find = (name = 'Robin Lee') => service.verificationContact('Agora Hotel', principal, name, 'AH-1003');
+    await expect(find()).resolves.toEqual({ matched: true, confirmation_number: 'AH-1003', contact_phone: row.contact_phone });
+    await expect(find('Other Guest')).resolves.toEqual({ matched: false });
+    for (const rows of [[], [row, row], [{ ...row, contact_phone: null }]]) {
+      db.execute.mockResolvedValueOnce(rows);
+      await expect(find()).resolves.toEqual({ matched: false });
+    }
+  });
+
   it('refuses to book a sold-out stay without creating a reservation', async () => {
     const { service, booking } = makeService({ booked: 0, closed: [{ s: '2026-12-02', e: '2026-12-02' }] });
     const hotel = await service.resolve('Agora Hotel');

@@ -321,6 +321,26 @@ export class HotelAgentService {
     return rows[0];
   }
 
+  async verificationContact(hotelName: string, principal: ConnectPrincipal | undefined, name: string, reference: string) {
+    if (principal?.scope !== 'property' || !principal.propertyId || !principal.reservationContact) {
+      throw new ForbiddenException('A property reservation contact grant is required');
+    }
+    if (typeof name !== 'string' || !name.trim() || name.length > 100 ||
+        typeof reference !== 'string' || !reference.trim() || reference.length > 100) {
+      throw new BadRequestException('Guest name and confirmation number are required');
+    }
+    const hotel = await this.resolve(hotelName, principal);
+    const rows = await this.db.execute(sql`select b.confirmation_number, haip_us_phone(b.contact_phone) as contact_phone,
+      g.first_name, g.last_name from bookings b join reservations r on r.booking_id = b.id and r.property_id = b.property_id
+      join guests g on g.id = r.guest_id and not g.is_deleted
+      where b.property_id = ${hotel.id} and b.confirmation_number = ${reference.trim().toUpperCase()}
+        and r.status in ('confirmed', 'checked_in') limit 2`);
+    if (rows.length !== 1 || !rows[0].contact_phone || !nameMatches(name, rows[0].first_name, rows[0].last_name)) {
+      return { matched: false };
+    }
+    return { matched: true, confirmation_number: rows[0].confirmation_number, contact_phone: rows[0].contact_phone };
+  }
+
   /** Two-factor lookup: the spoken name plus a confirmation number, arrival date or the phone's last four digits. */
   async verify(hotel: Hotel, f: { name: string; confirmationNumber?: string; checkIn?: string; phoneLast4?: string }) {
     if (!f.name?.trim()) throw new BadRequestException('name is required');

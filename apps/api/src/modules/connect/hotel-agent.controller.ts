@@ -109,6 +109,15 @@ export class HotelAgentController {
     });
   }
 
+  @Get('reservations/verification-contact')
+  @ApiOperation({ summary: 'Resolve the contact bound to one booking for the authorized hotel verification service' })
+  async verificationContact(
+    @Param('hotelName') hotel: string, @Req() req: Req,
+    @Query('name') name: string, @Query('confirmation_number') confirmation: string,
+  ) {
+    return this.hotels.verificationContact(hotel, req.connect, name, confirmation);
+  }
+
   @Get('reservations/verify')
   @ApiOperation({ summary: 'Two-factor lookup: name plus confirmation number, arrival date or phone last four digits' })
   async verify(
