@@ -75,6 +75,13 @@ describe('HotelAgentService', () => {
     const find = (name = 'Robin Lee') => service.verificationContact('Agora Hotel', principal, name, 'AH-1003');
     await expect(find()).resolves.toEqual({ matched: true, confirmation_number: 'AH-1003', contact_phone: row.contact_phone });
     await expect(find('Other Guest')).resolves.toEqual({ matched: false });
+    const bySuffix = (suffix: string, date?: string) =>
+      service.verificationContact('Agora Hotel', principal, 'Robin Lee', undefined, suffix, date);
+    await expect(bySuffix('1003')).rejects.toThrow(BadRequestException);
+    await expect(bySuffix('003', '2027-03-09')).rejects.toThrow(BadRequestException);
+    await expect(bySuffix('1003', '2027-03-09')).resolves.toMatchObject({ matched: true, confirmation_number: 'AH-1003' });
+    db.execute.mockResolvedValueOnce([row, { ...row, confirmation_number: 'BB-1003' }]);
+    await expect(bySuffix('1003', '2027-03-09')).resolves.toEqual({ matched: false });
     for (const rows of [[], [row, row], [{ ...row, contact_phone: null }]]) {
       db.execute.mockResolvedValueOnce(rows);
       await expect(find()).resolves.toEqual({ matched: false });

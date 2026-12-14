@@ -321,19 +321,31 @@ export class HotelAgentService {
     return rows[0];
   }
 
-  async verificationContact(hotelName: string, principal: ConnectPrincipal | undefined, name: string, reference: string) {
+  async verificationContact(hotelName: string, principal: ConnectPrincipal | undefined, name: string, reference?: string, suffix?: string, checkIn?: string) {
     if (principal?.scope !== 'property' || !principal.propertyId || !principal.reservationContact) {
       throw new ForbiddenException('A property reservation contact grant is required');
     }
-    if (typeof name !== 'string' || !name.trim() || name.length > 100 ||
-        typeof reference !== 'string' || !reference.trim() || reference.length > 100) {
-      throw new BadRequestException('Guest name and confirmation number are required');
+    if (typeof name !== 'string' || !name.trim() || name.length > 100) {
+      throw new BadRequestException('Guest name is required');
     }
+    const bySuffix = suffix !== undefined;
+    if (bySuffix) {
+      if (reference !== undefined || typeof suffix !== 'string' || !/^[A-Za-z0-9]{4}$/.test(suffix)
+          || typeof checkIn !== 'string' || !isIsoDate(checkIn)) {
+        throw new BadRequestException('Provide a four-character confirmation suffix and arrival date');
+      }
+    } else if (typeof reference !== 'string' || !reference.trim() || reference.length > 100 || checkIn !== undefined) {
+      throw new BadRequestException('Provide a confirmation number');
+    }
+    const locator = bySuffix
+      ? sql`right(b.confirmation_number, 4) = ${suffix.toUpperCase()} and r.arrival_date = ${checkIn}::date
+            and lower(trim(concat_ws(' ', g.first_name, g.last_name))) = lower(${name.trim().replace(/\s+/g, ' ')})`
+      : sql`b.confirmation_number = ${reference!.trim().toUpperCase()}`;
     const hotel = await this.resolve(hotelName, principal);
     const rows = await this.db.execute(sql`select b.confirmation_number, haip_us_phone(b.contact_phone) as contact_phone,
       g.first_name, g.last_name from bookings b join reservations r on r.booking_id = b.id and r.property_id = b.property_id
       join guests g on g.id = r.guest_id and not g.is_deleted
-      where b.property_id = ${hotel.id} and b.confirmation_number = ${reference.trim().toUpperCase()}
+      where b.property_id = ${hotel.id} and ${locator}
         and r.status in ('confirmed', 'checked_in') limit 2`);
     if (rows.length !== 1 || !rows[0].contact_phone || !nameMatches(name, rows[0].first_name, rows[0].last_name)) {
       return { matched: false };

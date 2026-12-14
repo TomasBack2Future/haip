@@ -113,9 +113,10 @@ export class HotelAgentController {
   @ApiOperation({ summary: 'Resolve the contact bound to one booking for the authorized hotel verification service' })
   async verificationContact(
     @Param('hotelName') hotel: string, @Req() req: Req,
-    @Query('name') name: string, @Query('confirmation_number') confirmation: string,
+    @Query('name') name: string, @Query('confirmation_number') confirmation?: string,
+    @Query('confirmation_suffix') suffix?: string, @Query('check_in') checkIn?: string,
   ) {
-    return this.hotels.verificationContact(hotel, req.connect, name, confirmation);
+    return this.hotels.verificationContact(hotel, req.connect, name, confirmation, suffix, checkIn);
   }
 
   @Get('reservations/verify')
