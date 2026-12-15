@@ -31,6 +31,7 @@ export class EmailService {
 
   async send(message: EmailMessage, options?: EmailSendOptions): Promise<EmailResult> {
     const provider = this.activeProvider();
+    const recipient = options?.redactRecipient ? "[redacted]" : message.to;
     const maxAttempts = Math.max(1, Math.floor(options?.maxAttempts ?? DEFAULT_EMAIL_SEND_MAX_ATTEMPTS));
     let lastResult: EmailResult | undefined;
 
@@ -43,17 +44,17 @@ export class EmailService {
       }
 
       this.logger.warn(
-        `Email to ${message.to} not delivered via ${lastResult.provider} (attempt ${attempt}/${maxAttempts}): ${lastResult.error}; retrying`,
+        `Email to ${recipient} not delivered via ${lastResult.provider} (attempt ${attempt}/${maxAttempts}): ${lastResult.error}; retrying`,
       );
       await this.retryDelay(attempt);
     }
 
     const result = lastResult!;
     if (result.status === 'notSent') {
-      this.logger.warn(`Email to ${message.to} not delivered via ${result.provider}: ${result.error}`);
+      this.logger.warn(`Email to ${recipient} not delivered via ${result.provider}: ${result.error}`);
     } else if (result.status === 'outcomeUnknown') {
       this.logger.warn(
-        `Email to ${message.to} outcome unknown via ${result.provider}: ${result.error} — not auto-retrying`,
+        `Email to ${recipient} outcome unknown via ${result.provider}: ${result.error} — not auto-retrying`,
       );
     }
     return result;

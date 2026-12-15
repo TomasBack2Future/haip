@@ -43,7 +43,14 @@ class NoteBody {
   @IsString() @Length(1, 1000) note!: string;
 }
 
-type Req = { connect?: ConnectPrincipal };
+type Req = { connect?: ConnectPrincipal; headers?: Record<string, string> };
+
+class ReceiptBody {
+  @IsString() @Length(1, 80) confirmation_number!: string;
+  @IsString() @Length(1, 128) booking_operation!: string;
+  @IsString() @Length(1, 254) address!: string;
+  @IsString() intent!: string;
+}
 
 function int(value: string | undefined, name: string, fallback?: number): number {
   if (value === undefined || value === '') {
@@ -106,12 +113,23 @@ export class HotelAgentController {
   @ApiOperation({ summary: 'Book rooms; each booked room reduces the remaining inventory for the stay' })
   async reserve(@Param('hotelName') name: string, @Req() req: Req, @Body() body: ReserveBody) {
     const hotel = await this.hotels.resolve(name, req.connect);
+    const session = req.headers?.['x-harness-session-id'];
+    const operation = req.headers?.['idempotency-key'];
     return this.hotels.reserve(hotel, {
       roomType: body.room_type, checkIn: body.check_in, checkOut: body.check_out, rooms: body.rooms ?? 1,
       adults: body.adults, children: body.children ?? 0, firstName: body.first_name, lastName: body.last_name,
       phone: body.phone, ...(body.email ? { email: body.email } : {}),
       ...(body.special_requests ? { specialRequests: body.special_requests } : {}),
-    });
+    }, session && operation ? {session, operation} : undefined);
+  }
+
+  @Post('reservations/confirmation-email')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Request one internal confirmation for a reservation created on this call' })
+  async receipt(@Param('hotelName') name: string, @Req() req: Req, @Body() body: ReceiptBody) {
+    if (body.intent !== 'booking-confirmation') throw new BadRequestException('Invalid intent');
+    return this.hotels.sendReceipt(await this.hotels.resolve(name, req.connect), body.confirmation_number,
+      req.headers?.['x-harness-session-id'] ?? '', body.booking_operation, body.address);
   }
 
   @Post('reservations/lookup')

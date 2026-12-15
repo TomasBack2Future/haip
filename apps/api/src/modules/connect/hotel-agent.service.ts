@@ -1,3 +1,4 @@
+import { HotelReceipt } from './hotel-receipt';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { auditLogs, bookings, guests, reservations, roomTypes } from '@telivityhaip/database';
@@ -254,7 +255,11 @@ export class HotelAgentService {
   }
 
   /** Book `rooms` rooms of one type; serialised per hotel and room type so concurrent agents cannot oversell. */
-  async reserve(hotel: Hotel, input: ReservationInput) {
+  async sendReceipt(hotel: Hotel, number: string, session: string, operation: string, address: string) {
+    return new HotelReceipt(this.db).request(hotel, number, {session, operation}, address);
+  }
+
+  async reserve(hotel: Hotel, input: ReservationInput, binding?: {session: string; operation: string}) {
     if (!input.firstName?.trim() || !input.lastName?.trim()) throw new BadRequestException('first_name and last_name are required');
     if (!input.roomType?.trim()) throw new BadRequestException('room_type is required');
     const phone = await this.normalizePhone(input.phone);
@@ -262,7 +267,14 @@ export class HotelAgentService {
     const previous = this.locks.get(key) ?? Promise.resolve();
     const run = previous.catch(() => undefined).then(() => this.reserveLocked(hotel, { ...input, phone }));
     this.locks.set(key, run.catch(() => undefined));
-    return run;
+    const receipt = await run;
+    if (binding && receipt.confirmation_numbers.length === 1) {
+      // An optional communication failure cannot turn a confirmed booking into a failed write.
+      try {
+        await new HotelReceipt(this.db).bind(hotel.id, receipt.confirmation_numbers[0]!, binding);
+      } catch { /* A missing grant safely disables delivery. */ }
+    }
+    return receipt;
   }
 
   private async reserveLocked(hotel: Hotel, input: ReservationInput) {

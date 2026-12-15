@@ -39,6 +39,7 @@ export interface EmailResult {
 }
 
 export interface EmailSendOptions {
+  redactRecipient?: boolean;
   /**
    * Hard send deadline in milliseconds. HTTP transports return at the deadline
    * even when the underlying fetch ignores abort; SMTP hard-closes owned sockets
