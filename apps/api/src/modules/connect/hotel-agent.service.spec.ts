@@ -180,3 +180,32 @@ describe('HotelAgentService', () => {
     });
   });
 });
+
+describe('booking-bound phone and suffix lookup', () => {
+  const grant = { scope: 'property' as const, propertyId: HOTEL_ID, reservationContact: true };
+  const row = { confirmation_number: 'HA-AB12', room_type: 'Queen', status: 'confirmed' };
+  const limit = vi.fn().mockResolvedValue([row]);
+  const query = { from: vi.fn().mockReturnThis(), innerJoin: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(), limit };
+  const db = { select: vi.fn(() => query) };
+  const service = new HotelAgentService(db as any, {} as any, {} as any);
+  vi.spyOn(service, 'resolve').mockResolvedValue({ id: HOTEL_ID, timezone: 'UTC', checkInTime: '15:00' } as any);
+  it('requires both full credentials and a scoped grant before a read', async () => {
+    for (const denied of [undefined, { scope: 'platform' as const }, { ...grant, reservationContact: false }]) {
+      await expect(service.lookupStay('Hotel', denied, '2025550142', 'ab12')).rejects.toThrow();
+    }
+    for (const [phone, suffix] of [['0142', 'ab12'], ['2025550142', '123'], ['2025550142', 'ab%2']] as const) {
+      await expect(service.lookupStay('Hotel', grant, phone, suffix)).rejects.toThrow();
+    }
+    expect(db.select).not.toHaveBeenCalled();
+  });
+  it('returns a single scoped snapshot, failing closed on no match or ambiguity', async () => {
+    const lookup = () => service.lookupStay('Hotel', grant, '+12025550142', 'ab12');
+    await expect(lookup()).resolves.toEqual({matched: true, reservation: row, timezone: 'UTC', check_in_time: '15:00'});
+    expect(limit).toHaveBeenCalledWith(2);
+    for (const rows of [[], [row, row]]) {
+      limit.mockResolvedValueOnce(rows);
+      await expect(lookup()).resolves.toEqual({matched: false});
+    }
+  });
+});

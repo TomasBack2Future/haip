@@ -7,6 +7,11 @@ import { Public } from '../auth/public.decorator';
 import { MAX_ROOMS } from './hotel-agent.logic';
 import { HotelAgentService } from './hotel-agent.service';
 
+class StayLookupBody {
+  @IsString() @Length(10, 12) phone!: string;
+  @IsString() @Length(4, 4) confirmation_suffix!: string;
+}
+
 class ReserveBody {
   @IsString() @Length(1, 100) room_type!: string;
   @IsString() @Length(10, 10) check_in!: string;
@@ -107,6 +112,13 @@ export class HotelAgentController {
       phone: body.phone, ...(body.email ? { email: body.email } : {}),
       ...(body.special_requests ? { specialRequests: body.special_requests } : {}),
     });
+  }
+
+  @Post('reservations/lookup')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Read one active reservation by its bound phone and confirmation ending' })
+  async lookupStay(@Param('hotelName') hotel: string, @Req() req: Req, @Body() body: StayLookupBody) {
+    return this.hotels.lookupStay(hotel, req.connect, body.phone, body.confirmation_suffix);
   }
 
   @Get('reservations/verification-contact')

@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { sql } from 'drizzle-orm';
-import { auditLogs } from '@telivityhaip/database';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { auditLogs, bookings, guests, reservations, roomTypes } from '@telivityhaip/database';
 import { DRIZZLE } from '../../database/database.module';
 import type { ConnectPrincipal } from '../auth/api-key.guard';
 import { FaqService } from '../faq/faq.service';
@@ -319,6 +319,35 @@ export class HotelAgentService {
       where r.property_id = ${hotel.id} and b.confirmation_number = ${(confirmationNumber ?? '').trim().toUpperCase()}`);
     if (!rows.length) throw new NotFoundException(`No reservation ${confirmationNumber} at ${hotel.name}`);
     return rows[0];
+  }
+
+  /** Match only the booking contact. A guest profile number may belong to a different person. */
+  async lookupStay(hotelName: string, principal: ConnectPrincipal | undefined, phone: string, suffix: string) {
+    if (principal?.scope !== 'property' || !principal.propertyId || !principal.reservationContact) {
+      throw new ForbiddenException('A property reservation contact grant is required');
+    }
+    if (typeof phone !== 'string' || !/^(?:\+?1)?[0-9]{10}$/.test(phone) ||
+        typeof suffix !== 'string' || !/^[A-Za-z0-9]{4}$/.test(suffix)) {
+      throw new BadRequestException('Full US phone and four confirmation characters required');
+    }
+    const hotel = await this.resolve(hotelName, principal);
+    const rows = await this.db.select({
+      confirmation_number: bookings.confirmationNumber, status: reservations.status,
+      room_type: roomTypes.name, check_in: reservations.arrivalDate, check_out: reservations.departureDate,
+      nights: reservations.nights, adults: reservations.adults, children: reservations.children,
+      total: reservations.totalAmount, currency: reservations.currencyCode,
+    }).from(reservations)
+      .innerJoin(bookings, eq(reservations.bookingId, bookings.id))
+      .innerJoin(guests, eq(reservations.guestId, guests.id))
+      .innerJoin(roomTypes, eq(reservations.roomTypeId, roomTypes.id))
+      .where(and(eq(reservations.propertyId, hotel.id), eq(bookings.propertyId, hotel.id),
+        eq(roomTypes.propertyId, hotel.id), eq(guests.isDeleted, false),
+        inArray(reservations.status, ['confirmed', 'checked_in']),
+        sql`right(${bookings.confirmationNumber}, 4) = ${suffix.toUpperCase()}`,
+        sql`haip_us_phone(${bookings}.contact_phone) = haip_us_phone(${phone})`))
+      .limit(2);
+    if (rows.length !== 1) return { matched: false };
+    return { matched: true, reservation: rows[0], timezone: hotel.timezone, check_in_time: hotel.checkInTime };
   }
 
   async verificationContact(hotelName: string, principal: ConnectPrincipal | undefined, name: string, reference?: string, suffix?: string, checkIn?: string) {
