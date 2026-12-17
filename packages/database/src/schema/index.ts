@@ -55,6 +55,7 @@ export {
   bookingSourceEnum,
   reservationGuestRoleEnum,
   bookings,
+  hotelVoiceAccess,
   reservations,
   reservationGuests,
   reservationNotes,

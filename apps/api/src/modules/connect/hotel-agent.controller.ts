@@ -1,11 +1,33 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
-import { IsEmail, IsInt, IsOptional, IsString, Length, Max, Min } from 'class-validator';
+import { IsEmail, IsInt, IsUUID, Matches, IsOptional, IsString, Length, Max, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiKeyGuard, type ConnectPrincipal } from '../auth/api-key.guard';
 import { Public } from '../auth/public.decorator';
 import { MAX_ROOMS } from './hotel-agent.logic';
 import { HotelAgentService } from './hotel-agent.service';
+
+class VoiceContact {
+  @IsString() @Matches(/^(?:\+?1)?[2-9]\d{2}[2-9]\d{6}$/) phone!: string;
+  @IsOptional() @IsString() @Matches(/^[A-Za-z0-9]{4}$/) confirmation_suffix?: string;
+}
+
+class SendCode extends VoiceContact {
+  @IsString() @Length(64, 64) selection!: string;
+  @IsString() @Length(1, 128) request_id!: string;
+}
+
+class Challenge {
+  @IsUUID() challenge_id!: string;
+}
+
+class CheckCode extends Challenge {
+  @IsString() @Matches(/^[0-9]{4}$/) digits!: string;
+}
+
+class ChangeReceipt extends Challenge {
+  @IsString() @Length(1, 128) operation!: string;
+}
 
 class StayLookupBody {
   @IsString() @Length(10, 12) phone!: string;
@@ -27,6 +49,7 @@ class ReserveBody {
 }
 
 class ModifyBody {
+  @IsOptional() @IsUUID() challenge_id?: string;
   @IsOptional() @IsString() @Length(10, 10) check_in?: string;
   @IsOptional() @IsString() @Length(10, 10) check_out?: string;
   @IsOptional() @IsString() @Length(1, 100) room_type?: string;
@@ -36,6 +59,7 @@ class ModifyBody {
 }
 
 class CancelBody {
+  @IsOptional() @IsUUID() challenge_id?: string;
   @IsOptional() @IsString() @Length(0, 300) reason?: string;
 }
 
@@ -132,10 +156,52 @@ export class HotelAgentController {
       req.headers?.['x-harness-session-id'] ?? '', body.booking_operation, body.address);
   }
 
+  @Post('reservations/access/identify')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Resolve a first name only for a unique active contact' })
+  async voiceIdentify(@Param('hotelName') name: string, @Req() req: Req, @Body() body: VoiceContact) {
+    const hotel = await this.hotels.resolve(name, req.connect);
+    return this.hotels.voice(hotel, req.connect, req.headers?.['x-harness-session-id']).identify(body);
+  }
+
+  @Post('reservations/access/send')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Send one code to the previously confirmed booking address' })
+  async voiceSend(@Param('hotelName') name: string, @Req() req: Req, @Body() body: SendCode) {
+    const hotel = await this.hotels.resolve(name, req.connect);
+    return this.hotels.voice(hotel, req.connect, req.headers?.['x-harness-session-id']).send(body, body.selection, body.request_id);
+  }
+
+  @Post('reservations/access/verify')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Redeem one keypad input for this call' })
+  async voiceVerify(@Param('hotelName') name: string, @Req() req: Req, @Body() body: CheckCode) {
+    const hotel = await this.hotels.resolve(name, req.connect);
+    return this.hotels.voice(hotel, req.connect, req.headers?.['x-harness-session-id']).verify(body.challenge_id, body.digits);
+  }
+
+  @Post('reservations/access/read')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Refresh the reservation authorized on this call' })
+  async voiceRead(@Param('hotelName') name: string, @Req() req: Req, @Body() body: Challenge) {
+    const hotel = await this.hotels.resolve(name, req.connect);
+    return this.hotels.voice(hotel, req.connect, req.headers?.['x-harness-session-id']).read(body.challenge_id);
+  }
+
+  @Post('reservations/access/confirmation')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Request one confirmation for this completed change' })
+  async voiceConfirmation(@Param('hotelName') name: string, @Req() req: Req, @Body() body: ChangeReceipt) {
+    const hotel = await this.hotels.resolve(name, req.connect);
+    return this.hotels.voice(hotel, req.connect, req.headers?.['x-harness-session-id']).confirmation(body.challenge_id, body.operation);
+  }
+
   @Post('reservations/lookup')
   @HttpCode(200)
   @ApiOperation({ summary: 'Read one active reservation by its bound phone and confirmation ending' })
   async lookupStay(@Param('hotelName') hotel: string, @Req() req: Req, @Body() body: StayLookupBody) {
+    // Voice calls must use the call-bound keypad challenge, including legacy clients.
+    if (req.headers?.['x-harness-session-id']) throw new ForbiddenException();
     return this.hotels.lookupStay(hotel, req.connect, body.phone, body.confirmation_suffix);
   }
 
@@ -163,20 +229,32 @@ export class HotelAgentController {
   @Patch('reservations/:confirmationNumber')
   @ApiOperation({ summary: 'Change dates, room type, guests or requests; re-checked like a new booking' })
   async modify(@Param('hotelName') name: string, @Param('confirmationNumber') confirmation: string, @Req() req: Req, @Body() body: ModifyBody) {
-    if (!Object.values(body).some((v) => v !== undefined)) throw new BadRequestException('Nothing to change');
-    return this.hotels.modify(await this.hotels.resolve(name, req.connect), confirmation, {
+    if (!Object.entries(body).some(([key, v]) => key !== 'challenge_id' && v !== undefined)) throw new BadRequestException('Nothing to change');
+    const hotel = await this.hotels.resolve(name, req.connect);
+    const session = req.headers?.['x-harness-session-id'];
+    const proof = session || body.challenge_id ? {
+      access: this.hotels.voice(hotel, req.connect, session), id: body.challenge_id ?? '',
+      operation: req.headers?.['idempotency-key'] ?? '',
+    } : undefined;
+    if (proof) await proof.access.read(proof.id, confirmation);
+    return this.hotels.modify(hotel, confirmation, {
       ...(body.check_in ? { checkIn: body.check_in } : {}), ...(body.check_out ? { checkOut: body.check_out } : {}),
       ...(body.room_type ? { roomType: body.room_type } : {}), ...(body.adults !== undefined ? { adults: body.adults } : {}),
       ...(body.children !== undefined ? { children: body.children } : {}),
       ...(body.special_requests !== undefined ? { specialRequests: body.special_requests } : {}),
-    });
+    }, proof);
   }
 
   @Post('reservations/:confirmationNumber/cancel')
   @HttpCode(200)
   @ApiOperation({ summary: 'Cancel a reservation under the hotel cancellation policy' })
   async cancel(@Param('hotelName') name: string, @Param('confirmationNumber') confirmation: string, @Req() req: Req, @Body() body: CancelBody) {
-    return this.hotels.cancel(await this.hotels.resolve(name, req.connect), confirmation, body?.reason);
+    const hotel = await this.hotels.resolve(name, req.connect);
+    const session = req.headers?.['x-harness-session-id'];
+    if (session || body?.challenge_id) {
+      await this.hotels.voice(hotel, req.connect, session).read(body?.challenge_id ?? '', confirmation);
+    }
+    return this.hotels.cancel(hotel, confirmation, body?.reason);
   }
 
   @Get('reservations/:confirmationNumber/notes')

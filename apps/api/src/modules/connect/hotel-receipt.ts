@@ -15,7 +15,7 @@ export class HotelReceipt {
 
   private async order(db: any, propertyId: string, confirmation: string) {
     const [row] = await db.select({
-      id: reservations.id, number: bookings.confirmationNumber, room: roomTypes.name,
+      id: reservations.id, bookingId: bookings.id, phone: bookings.contactPhone, number: bookings.confirmationNumber, room: roomTypes.name,
       arrival: reservations.arrivalDate, departure: reservations.departureDate,
       total: reservations.totalAmount, currency: reservations.currencyCode,
     }).from(reservations)
@@ -72,7 +72,14 @@ export class HotelReceipt {
       }, { maxAttempts: 1, redactRecipient: true });
       status = result.status === 'sent' ? 'accepted' : result.status === 'notSent' ? 'not_sent' : 'unknown';
     }
-    await this.db.insert(auditLogs).values({ ...scope, action: 'receipt.' + status, description: intent });
+    await this.db.transaction(async (tx: any) => {
+      if (status === 'accepted' && row.bookingId && row.phone) {
+        // Persist only a confirmed recipient for this property and this exact booking contact.
+        await tx.update(bookings).set({ voiceReceiptEmail: address }).where(and(
+          eq(bookings.propertyId, propertyId), eq(bookings.id, row.bookingId), eq(bookings.contactPhone, row.phone)));
+      }
+      await tx.insert(auditLogs).values({ ...scope, action: 'receipt.' + status, description: intent });
+    });
     return { status };
   }
 }

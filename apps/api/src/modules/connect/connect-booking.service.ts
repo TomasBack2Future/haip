@@ -160,6 +160,8 @@ export class ConnectBookingService {
         guestId: guest.id,
         confirmationNumber,
         externalConfirmation: externalRef,
+        ...(dto.clientPlatform === 'hotel-agent-api' && dto.guestPhone
+          ? { contactPhone: dto.guestPhone } : {}),
         source: 'agent',
         channelCode,
       })

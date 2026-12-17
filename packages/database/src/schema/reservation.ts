@@ -111,6 +111,9 @@ export const bookings = pgTable('bookings', {
   source: bookingSourceEnum('source').notNull(),
   channelCode: varchar('channel_code', { length: 50 }), // "booking_com", "expedia", "amadeus"
 
+  contactPhone: text('contact_phone'),
+  voiceReceiptEmail: varchar('voice_receipt_email', { length: 255 }),
+
   // Group booking reference
   groupId: uuid('group_id'), // FK to future groups table
   groupName: varchar('group_name', { length: 255 }),
@@ -245,4 +248,22 @@ export const reservationNotes = pgTable('reservation_notes', {
 
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Short-lived email challenges and their call-bound authorization. */
+export const hotelVoiceAccess = pgTable('hotel_voice_access', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  propertyId: uuid('property_id').notNull().references(() => properties.id),
+  reservationId: uuid('reservation_id').notNull().references(() => reservations.id),
+  sessionHash: text('session_hash').notNull(),
+  contactHash: text('contact_hash').notNull(),
+  requestHash: text('request_hash').notNull(),
+  verifier: text('verifier'),
+  attempts: integer('attempts').notNull().default(0),
+  state: text('state').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  changeOperation: text('change_operation'),
+  changeSnapshot: text('change_snapshot'),
+  mailStatus: text('mail_status'),
 });

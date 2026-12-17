@@ -1,3 +1,4 @@
+import { HotelAccess } from './hotel-access';
 import { HotelReceipt } from './hotel-receipt';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, eq, inArray, sql } from 'drizzle-orm';
@@ -254,7 +255,13 @@ export class HotelAgentService {
     };
   }
 
-  /** Book `rooms` rooms of one type; serialised per hotel and room type so concurrent agents cannot oversell. */
+  voice(hotel: Hotel, principal: ConnectPrincipal | undefined, session?: string) {
+    if (principal?.scope !== 'property' || principal.propertyId !== hotel.id || !principal.reservationContact) {
+      throw new ForbiddenException();
+    }
+    return new HotelAccess(this.db, hotel, session ?? '');
+  }
+
   async sendReceipt(hotel: Hotel, number: string, session: string, operation: string, address: string) {
     return new HotelReceipt(this.db).request(hotel, number, {session, operation}, address);
   }
@@ -418,7 +425,7 @@ export class HotelAgentService {
   /** Change dates, room type, party size or requests, re-checked exactly as a new booking would be. */
   async modify(hotel: Hotel, confirmationNumber: string, change: {
     checkIn?: string; checkOut?: string; roomType?: string; adults?: number; children?: number; specialRequests?: string;
-  }) {
+  }, proof?: { access: HotelAccess; id: string; operation: string }) {
     const current = await this.reservationByConfirmation(hotel, confirmationNumber);
     if (!['pending', 'confirmed'].includes(current.status)) {
       throw new ConflictException(`A ${current.status.replace('_', ' ')} reservation cannot be changed`);
@@ -457,6 +464,7 @@ export class HotelAgentService {
             adults = ${stay.adults}, children = ${stay.children}, total_amount = ${offer.total},
             special_requests = ${change.specialRequests ?? current.special_requests ?? null}, updated_at = clock_timestamp()
           where id = ${current.id} and property_id = ${hotel.id}`);
+        if (proof) await proof.access.bindChange(tx, proof.id, current.confirmation_number, proof.operation);
         await tx.insert(auditLogs).values({
           propertyId: hotel.id, action: 'update', entityType: 'reservation', entityId: current.id,
           description: 'Reservation changed through the hotel agent API',
